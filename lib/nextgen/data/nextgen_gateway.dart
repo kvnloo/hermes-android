@@ -712,6 +712,12 @@ class NextGenGateway extends ChangeNotifier {
   @visibleForTesting
   void debugEmit(StreamEvent event) => _onSocketEvent(event);
 
+  /// Announces a (re)connection to open chats, as the loop does (tests only).
+  @visibleForTesting
+  void debugReconnected() {
+    if (!_reconnected.isClosed) _reconnected.add(null);
+  }
+
   /// Feeds a server request as if it arrived on the socket.
   @visibleForTesting
   void debugRequest(GatewayServerRequest request) {
