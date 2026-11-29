@@ -38,6 +38,7 @@ import '../../core/history/rewind_submit.dart'
         isRejectedDeepTruncatePayload,
         stripRejectedDeepTruncate;
 import '../../core/composer/regenerate.dart';
+import 'approval_relay.dart';
 import 'history_rows.dart';
 import 'nextgen_gateway.dart';
 import 'session_control.dart';
@@ -730,6 +731,10 @@ class NgChatController extends ChangeNotifier {
     _initialText = initialText;
     _subs.add(gateway.events.listen(_onEvent));
     _subs.add(gateway.serverRequests.listen(_onServerRequest));
+    // A reconnect retires this chat's approval cards first: the host re-shows
+    // the live one on the new socket's resume, and it is acknowledged again
+    // only after it is painted again.
+    _subs.add(gateway.reconnected.listen((_) => _retireApprovalCards()));
     _subs.add(gateway.reconnected.listen((_) => unawaited(_reattach())));
     // The socket is up (again): the dock may read the board now.
     _subs.add(gateway.reconnected.listen((_) => unawaited(kanban.refresh())));
@@ -905,6 +910,166 @@ class NgChatController extends ChangeNotifier {
       'result': answer,
     });
     return result['status'] == 'ok';
+  }
+
+  // ── Approval relay (host `gateway/approval_relay/desktop.py`) ───────────
+
+  /// The host's rolling approval cards shown in this chat, one per lane.
+  final NgApprovalCards approvalRelay = NgApprovalCards();
+
+  /// The cards with something to show.
+  List<NgApprovalCard> get approvalCards => approvalRelay.visible;
+
+  /// Whether this chat's view is on screen (the host targets the focused
+  /// viewer's session), and what this socket was last told.
+  bool _relayFocusWanted = false;
+  (WsClient, String, bool)? _relayFocusSent;
+
+  bool get _relayWire =>
+      !_disposed &&
+      gateway.sessionAuthority &&
+      runtimeId != null &&
+      (gateway.socket?.isConnected ?? false);
+
+  void _retireApprovalCards() {
+    if (_disposed) return;
+    approvalRelay.clear();
+    _relayFocusSent = null;
+    _changedNow();
+  }
+
+  /// The chat view is on screen (or not). Sent as `approval_relay.focus` on
+  /// the session this chat is attached to; repeated after each (re)attach.
+  void setApprovalRelayFocus(bool focused) {
+    _relayFocusWanted = focused;
+    _syncApprovalRelayFocus();
+  }
+
+  void _syncApprovalRelayFocus() {
+    if (!_relayWire) return;
+    final socket = gateway.socket!;
+    final id = runtimeId!;
+    final sent = _relayFocusSent;
+    final want = _relayFocusWanted;
+    if (sent != null &&
+        identical(sent.$1, socket) &&
+        sent.$2 == id &&
+        sent.$3 == want) {
+      return;
+    }
+    // Losing focus on a socket that was never told it had it says nothing.
+    if (!want && (sent == null || !identical(sent.$1, socket))) return;
+    _relayFocusSent = (socket, id, want);
+    unawaited(
+      gateway
+          .call('approval_relay.focus', {'session_id': id, 'focused': want})
+          .then<void>((_) {}, onError: (_, _) {}),
+    );
+  }
+
+  /// Tells the host that exactly this revision of [card] is painted in this
+  /// chat. Called by the card view after the frame that drew it, only while
+  /// the view is on screen. An older or replaced revision is never acked.
+  Future<void> ackApprovalCard(NgApprovalCard card) async {
+    if (!_relayWire || !approvalRelay.beginAck(card)) return;
+    final id = runtimeId!;
+    var ok = false;
+    try {
+      final result = await gateway.call('approval_relay.ack', {
+        'session_id': id,
+        'message_id': card.messageId,
+        'revision': card.revision,
+      });
+      ok = result['status'] == 'ok' && id == runtimeId;
+    } catch (_) {
+      ok = false; // unacknowledged: buttons stay off, the host re-sends
+    } finally {
+      approvalRelay.endAck(card, ok: ok);
+      _changedNow();
+    }
+  }
+
+  /// One button: `<number> yes|no` on the message and epoch shown. Only an
+  /// acknowledged, still-current revision can be answered, once. Returns the
+  /// host status (`answered`, `stale`, `refused`, ...); nothing is retried.
+  Future<String> answerApprovalItem(
+    NgApprovalCard card,
+    int number, {
+    required bool approve,
+  }) async {
+    if (!_relayWire ||
+        !approvalRelay.confirmed(card) ||
+        approvalRelay.answered(card) ||
+        !card.numbers.contains(number)) {
+      _approvalNotice('stale');
+      return 'stale';
+    }
+    approvalRelay.markAnswered(card);
+    _changedNow();
+    var status = 'refused';
+    try {
+      final result = await gateway.call('approval_relay.answer', {
+        'session_id': runtimeId,
+        'message_id': card.messageId,
+        'epoch': card.epoch,
+        'text': '$number ${approve ? 'yes' : 'no'}',
+      });
+      status = result['status']?.toString() ?? 'refused';
+    } catch (_) {
+      status = 'refused';
+    }
+    _approvalNotice(status);
+    return status;
+  }
+
+  /// Whether [text] is a typed card answer this chat should hand to the
+  /// relay instead of the model: the exact grammar while a card is shown.
+  bool isApprovalReply(String text) =>
+      approvalCards.isNotEmpty && ngNormalizeApprovalReply(text) != null;
+
+  /// A typed `1 yes, 2 no` while a card is shown. It reaches the host (which
+  /// consumes it before admission) only when exactly one acknowledged card
+  /// is shown and names every number; otherwise nothing is sent at all.
+  Future<String> answerApprovalTyped(String text) async {
+    final reply = ngNormalizeApprovalReply(text);
+    if (reply == null) return 'refused';
+    final target = approvalRelay.typedTarget(reply);
+    final card = target.card;
+    if (card == null || !_relayWire) {
+      _approvalNotice(target.refusal ?? 'refused');
+      return target.refusal ?? 'refused';
+    }
+    approvalRelay.markAnswered(card);
+    _changedNow();
+    Map<String, dynamic> result;
+    try {
+      result = await gateway.call('prompt.submit', {
+        'session_id': runtimeId,
+        'text': reply,
+        'submission_id': const Uuid().v4(),
+      }, timeout: const Duration(seconds: 60));
+    } catch (e) {
+      _approvalNotice('refused');
+      return 'refused';
+    }
+    final status = result['approval_relay'];
+    if (status is String) {
+      // The host also publishes `approval_relay.notice` for a refusal.
+      return status;
+    }
+    // The host admitted it as an ordinary prompt (it showed no card here).
+    items.add(NgUserItem(_key('u'), reply, time: DateTime.now()));
+    running = true;
+    turnStartedAt ??= DateTime.now();
+    _adoptExecutionGeneration(result['execution_generation']);
+    _changedNow();
+    return 'admitted';
+  }
+
+  void _approvalNotice(String status) {
+    final text = ngApprovalRelayStatusText(status);
+    if (text != null) _addNotice(text);
+    _changedNow();
   }
 
   /// Hides a settled catalog card.
@@ -1105,6 +1270,8 @@ class NgChatController extends ChangeNotifier {
       _withInfo(result['info']);
       _withTodos(NgTodoList.parse(result['todo_state']));
       _attachedOnce = true;
+      // This socket's viewer is (still) on screen: tell the relay again.
+      _syncApprovalRelayFocus();
       unawaited(refreshControl());
       unawaited(refreshSubagents());
       // The server's list is authoritative: one answered elsewhere is gone.
@@ -2228,6 +2395,14 @@ class NgChatController extends ChangeNotifier {
         );
         if (identical(next, catalog)) return;
         catalog = next;
+      case 'approval_relay.card':
+        if (!approvalRelay.apply(p)) return;
+      case 'approval_relay.notice':
+        final status = s('status');
+        if (status == null) return;
+        final text = ngApprovalRelayStatusText(status);
+        if (text == null) return;
+        _addNotice(text);
       default:
         return;
     }
@@ -2246,6 +2421,8 @@ class NgChatController extends ChangeNotifier {
           'session.title' ||
           'btw.complete' ||
           'background.complete' ||
+          'approval_relay.card' ||
+          'approval_relay.notice' ||
           'notice':
         _changedNow();
       default:
@@ -2991,6 +3168,15 @@ class NgChatController extends ChangeNotifier {
               attempt: attempt,
               checkOwner: checkOwner,
             );
+      if (result['approval_relay'] is String) {
+        // The host's approval relay consumed this text as a card answer (or
+        // refused it) and admitted nothing: no turn will end this send.
+        if (item != null) items.remove(item);
+        running = false;
+        turnStartedAt = null;
+        _changedNow();
+        return true;
+      }
       if (attempt != null) await attempt.receipt(result, live!);
       item?.pending = false;
       // A canonical receipt names the execution its admission started.

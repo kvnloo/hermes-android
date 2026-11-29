@@ -1849,6 +1849,10 @@ class WsClient {
         }
       }
       if (result is Map && result['voice_stopped'] == true) return;
+      // The host's approval relay consumed typed card-answer text before
+      // admission (`{approval_relay: answered|stale|refused|...}`): no turn
+      // starts, so none will end. Never wait for one.
+      if (result is Map && result['approval_relay'] is String) return;
       await terminalFuture;
     } finally {
       timer.cancel();

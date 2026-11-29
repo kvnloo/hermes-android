@@ -97,6 +97,7 @@ import '../data/read_aloud.dart';
 import '../data/slash_catalog.dart';
 import '../data/slash_exec.dart';
 import '../theme/nextgen_theme.dart';
+import 'approval_relay_card.dart';
 import 'model_sheet.dart';
 import 'nextgen_scope.dart';
 import 'project_greeting.dart';
@@ -1460,6 +1461,14 @@ class _NgChatViewState extends State<NgChatView>
       // before, provided the draft is still the one that was decided on.
       if (!mounted || _input.text.trim() != text) return;
     }
+    // A typed `1 yes, 2 no` while an approval card is shown is an answer to
+    // that card, mid-turn too: it goes to the host's relay (or nowhere),
+    // never to the model, and never queues or steers.
+    if (_drafts.isEmpty && chat.isApprovalReply(text)) {
+      _input.clear();
+      await chat.answerApprovalTyped(text);
+      return;
+    }
     // A message sent while a setup card waits closes the card with
     // {wrote_instead}; the backend ends the card's turn, so the message
     // waits for that turn to end and runs as the next one, never a steer
@@ -2756,6 +2765,18 @@ class _NgChatViewState extends State<NgChatView>
               withKeyboard: 0.1,
             ),
           ),
+        // The host approval relay's rolling cards (one per lane); also
+        // reports this chat as the focused viewer while it is on screen.
+        NgApprovalRelayStack(
+          key: ObjectKey(chat),
+          chat: chat,
+          maxHeight: ngAboveComposerMaxHeight(
+            context,
+            available: available,
+            fraction: 0.5,
+            withKeyboard: 0.35,
+          ),
+        ),
         if (chat.catalog case final operation?)
           CatalogInstallCard(
             key: ValueKey(operation.opId),
