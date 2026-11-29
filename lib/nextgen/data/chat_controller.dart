@@ -925,16 +925,32 @@ class NgChatController extends ChangeNotifier {
   bool _relayFocusWanted = false;
   (WsClient, String, bool)? _relayFocusSent;
 
+  /// The socket this chat last attached (`session.resume`) on. The relay
+  /// hears only a viewer attached on the socket it speaks on, so focus, ACK
+  /// and answers wait for the attach after a reconnect.
+  WsClient? _relayAttachedOn;
+
   bool get _relayWire =>
       !_disposed &&
       gateway.sessionAuthority &&
       runtimeId != null &&
-      (gateway.socket?.isConnected ?? false);
+      (gateway.socket?.isConnected ?? false) &&
+      identical(gateway.socket, _relayAttachedOn);
+
+  /// Marks this chat attached on the current socket, as a successful
+  /// `session.resume` does (tests only).
+  @visibleForTesting
+  void debugRelayAttached() {
+    _relayAttachedOn = gateway.socket;
+    _syncApprovalRelayFocus();
+    _changedNow();
+  }
 
   void _retireApprovalCards() {
     if (_disposed) return;
     approvalRelay.clear();
     _relayFocusSent = null;
+    _relayAttachedOn = null;
     _changedNow();
   }
 
@@ -959,11 +975,20 @@ class NgChatController extends ChangeNotifier {
     }
     // Losing focus on a socket that was never told it had it says nothing.
     if (!want && (sent == null || !identical(sent.$1, socket))) return;
-    _relayFocusSent = (socket, id, want);
+    final sending = (socket, id, want);
+    _relayFocusSent = sending;
+    // A refusal (not attached yet, not the owner) is not remembered as told:
+    // the next attach says it again. Never retried in a loop.
+    void forget() {
+      if (identical(_relayFocusSent, sending)) _relayFocusSent = null;
+    }
+
     unawaited(
       gateway
           .call('approval_relay.focus', {'session_id': id, 'focused': want})
-          .then<void>((_) {}, onError: (_, _) {}),
+          .then<void>((result) {
+            if (result['status'] != 'ok') forget();
+          }, onError: (_, _) => forget()),
     );
   }
 
@@ -1270,7 +1295,9 @@ class NgChatController extends ChangeNotifier {
       _withInfo(result['info']);
       _withTodos(NgTodoList.parse(result['todo_state']));
       _attachedOnce = true;
-      // This socket's viewer is (still) on screen: tell the relay again.
+      // Attached on this socket: the relay can hear this viewer now, so tell
+      // it again whether the chat is on screen.
+      _relayAttachedOn = gateway.socket;
       _syncApprovalRelayFocus();
       unawaited(refreshControl());
       unawaited(refreshSubagents());

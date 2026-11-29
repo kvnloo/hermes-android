@@ -111,7 +111,16 @@ void main() {
     late _RelayGateway gateway;
     late NgChatController chat;
 
+    // The chat attaches (`session.resume`) on the socket first: the relay
+    // only hears a viewer attached on the socket it speaks on.
+    // (The real attach path is exercised on the real wire by the harness.)
+    Future<void> attach(WidgetTester t) async {
+      chat.debugRelayAttached();
+      await t.pump();
+    }
+
     Future<void> pump(WidgetTester t) async {
+      await attach(t);
       await t.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -202,6 +211,7 @@ void main() {
     });
 
     testWidgets('a hidden chat neither focuses nor acks', (t) async {
+      await attach(t);
       await t.pumpWidget(
         MaterialApp(
           home: TickerMode(
@@ -236,6 +246,41 @@ void main() {
       expect(chat.items.whereType<NgUserItem>(), isEmpty);
     });
 
+    testWidgets('nothing goes to the relay before the chat attached', (
+      t,
+    ) async {
+      await t.pumpWidget(
+        MaterialApp(home: Scaffold(body: NgApprovalRelayStack(chat: chat))),
+      );
+      await push(t, _card());
+      expect(find.text('WHAT: run fixture 1'), findsOneWidget);
+      expect(
+        gateway.calls.where((c) => c.$1.startsWith('approval_relay.')),
+        isEmpty,
+      );
+      // Attaching makes the same painted revision acknowledgeable.
+      chat.debugRelayAttached();
+      for (var i = 0; i < 4; i++) {
+        await t.pump();
+      }
+      expect(
+        gateway.calls.map((c) => c.$1).where((m) => m.startsWith('approval')),
+        ['approval_relay.focus', 'approval_relay.ack'],
+      );
+    });
+
+    testWidgets('a refused focus is said again on the next attach', (t) async {
+      gateway.focusStatus = 'refused';
+      await pump(t);
+      gateway.focusStatus = 'ok';
+      chat.debugRelayAttached();
+      await t.pump();
+      expect(
+        gateway.calls.where((c) => c.$1 == 'approval_relay.focus').length,
+        2,
+      );
+    });
+
     testWidgets('reconnect and move retire the card', (t) async {
       await pump(t);
       await push(t, _card());
@@ -252,6 +297,7 @@ void main() {
 
     testWidgets('a consumed typed send settles with no turn', (t) async {
       gateway.submitResult = {'approval_relay': 'stale'};
+      await attach(t);
       final sent = await chat.send('1 yes');
       expect(
         sent,
@@ -291,6 +337,7 @@ class _RelayGateway extends NextGenGateway {
 
   final calls = <(String, Map<String, dynamic>)>[];
   String ackStatus = 'ok';
+  String focusStatus = 'ok';
   Map<String, dynamic> submitResult = {'status': 'queued'};
   final _socket = _UpSocket();
 
@@ -307,7 +354,8 @@ class _RelayGateway extends NextGenGateway {
     return switch (method) {
       'approval_relay.ack' => {'status': ackStatus},
       'approval_relay.answer' => {'status': 'answered'},
-      'approval_relay.focus' => {'status': 'ok'},
+      'approval_relay.focus' => {'status': focusStatus},
+      'session.resume' => {'session_id': 'rt', 'stored_session_id': 'stored'},
       'prompt.submit' => submitResult,
       _ => <String, dynamic>{},
     };
