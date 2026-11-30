@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Used only when the user explicitly chooses an official GitHub update. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -124,6 +125,31 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Android 16+ AppFunctions (appfunctions/HermesAppFunctionService.kt;
+             KSP generates the class and the hermes_app_functions.xml asset).
+             Only the system can bind it (BIND_APP_FUNCTION_SERVICE), and
+             the platform admits only callers with EXECUTE_APP_FUNCTIONS. The
+             library's enablePlatformAppFunctionService is false below API
+             36, so older Android never sees the component. -->
+        <service
+            android:name=".appfunctions.HermesAppFunctionService"
+            android:enabled="@bool/enablePlatformAppFunctionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
+            tools:targetApi="36">
+            <property
+                android:name="android.app.appfunctions.schema"
+                android:value="app_functions_schema.xsd" />
+            <property
+                android:name="android.app.appfunctions.v2"
+                android:value="hermes_app_functions.xml" />
+            <intent-filter>
+                <action android:name="android.app.appfunctions.AppFunctionService" />
+            </intent-filter>
+        </service>
+        <property
+            android:name="android.app.appfunctions.app_metadata"
+            android:resource="@xml/app_functions_metadata" />
         <service android:name=".MobilePushService" android:exported="false">
             <intent-filter>
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />

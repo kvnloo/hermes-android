@@ -5,6 +5,8 @@ import java.util.Properties
 plugins {
    id("com.android.application")
    id("dev.flutter.flutter-gradle-plugin")
+   // AppFunctions' compiler generates the service and its schema.
+   id("com.google.devtools.ksp")
 }
 
 val keystoreProperties = Properties()
@@ -19,7 +21,8 @@ if (keystorePath.exists()) {
 
 android {
    namespace = "com.hermesagent.hermes_android"
-   compileSdk = 36
+   // 37 is what AppFunctions 1.0.0 compiles against; targetSdk stays 36.
+   compileSdk = 37
 
    compileOptions {
        sourceCompatibility = JavaVersion.VERSION_17
@@ -184,6 +187,9 @@ dependencies {
        exclude(group = "com.google.crypto.tink", module = "tink")
    }
    implementation("com.google.crypto.tink:tink-android:1.23.0")
+   // Android 16+ AppFunctions (appfunctions/HermesAppFunctionService.kt).
+   implementation("androidx.appfunctions:appfunctions:1.0.0")
+   ksp("androidx.appfunctions:appfunctions-compiler:1.0.0")
    testImplementation("junit:junit:4.13.2")
    testImplementation("org.robolectric:robolectric:4.16")
    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
