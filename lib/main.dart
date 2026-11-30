@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/models/client_certificate.dart';
 import 'core/services/android_launch_intent_service.dart';
+import 'core/services/app_functions_entry.dart';
 import 'core/services/android_share_intent_service.dart';
 import 'core/services/client_certificate_service.dart';
 import 'core/services/composer_draft_store.dart';
@@ -55,6 +56,11 @@ import 'nextgen/nextgen_l10n.dart';
 import 'nextgen/nextgen_preferences.dart';
 import 'nextgen/theme/glass_window_service.dart';
 import 'nextgen/theme/nextgen_theme.dart';
+
+/// Android 16+ AppFunctions: the native HermesAppFunctionService runs this
+/// entrypoint in a headless engine to answer function calls (no UI).
+@pragma('vm:entry-point')
+void appFunctionsMain() => runAppFunctionsHost();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

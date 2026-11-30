@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App-level AppFunctions metadata (androidx.appfunctions AppFunctionAppMetadata). -->
+<AppFunctionAppMetadata xmlns:appfn="http://schemas.android.com/apk/res-auto"
+    appfn:displayDescription="@string/app_functions_description"
+    appfn:instructions="@string/app_functions_instructions" />

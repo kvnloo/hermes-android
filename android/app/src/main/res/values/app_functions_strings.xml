@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown by the system wherever it lists what this app lets agents do.
+         Wording matches the official app's app_functions_description. -->
+    <string name="app_functions_description">Ask your Hermes bots, run their routines, add Kanban tasks and check your servers.</string>
+    <!-- Read by agents, not shown to people: how to chain the functions. -->
+    <string name="app_functions_instructions" translatable="false">z0 Agent connects to the user\'s Hermes servers. Each server serves one or more bots (profiles). Call listBots, listRoutines or listKanbanBoards first and pass the ids they return; ids are opaque and change when the user removes a server. runRoutine starts a scheduled job immediately on its server. addKanbanTask adds a task the server\'s agents may pick up. openNewChat only opens the app with a draft; it never sends a message. Every function fails with a denied error while the user has App Lock on.</string>
+</resources>
