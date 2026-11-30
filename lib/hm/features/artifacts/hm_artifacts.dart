@@ -209,8 +209,9 @@ class _HmArtifactsScreenState extends State<HmArtifactsScreen> {
     var ok = false;
     if (uri != null) {
       try {
-        ok = await (widget.openUrl ??
-            (u) => launchUrl(u, mode: LaunchMode.externalApplication))(uri);
+        ok =
+            await (widget.openUrl ??
+                (u) => launchUrl(u, mode: LaunchMode.externalApplication))(uri);
       } catch (_) {
         ok = false;
       }
@@ -285,17 +286,18 @@ class _HmArtifactsScreenState extends State<HmArtifactsScreen> {
     }
   }
 
-  Future<Uint8List?> _thumb(HmArtifact a) => _thumbs.putIfAbsent(a.id, () async {
-    if (a.value.startsWith('data:')) return _dataBytes(a.value);
-    final client = widget.filesClient(a.sessionId);
-    try {
-      return (await client.download(_hostPath(a.value))).bytes;
-    } catch (_) {
-      return null;
-    } finally {
-      if (client is RemoteFilesClient) client.close();
-    }
-  });
+  Future<Uint8List?> _thumb(HmArtifact a) =>
+      _thumbs.putIfAbsent(a.id, () async {
+        if (a.value.startsWith('data:')) return _dataBytes(a.value);
+        final client = widget.filesClient(a.sessionId);
+        try {
+          return (await client.download(_hostPath(a.value))).bytes;
+        } catch (_) {
+          return null;
+        } finally {
+          if (client is RemoteFilesClient) client.close();
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -424,7 +426,9 @@ class _SearchField extends StatelessWidget {
           suffixIcon: controller.text.isEmpty
               ? null
               : IconButton(
-                  tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+                  tooltip: MaterialLocalizations.of(
+                    context,
+                  ).deleteButtonTooltip,
                   icon: Icon(Icons.close, color: c.text3),
                   onPressed: controller.clear,
                 ),

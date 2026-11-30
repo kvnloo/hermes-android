@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Digital assistant: the session opens the assist overlay; speech goes
+     through a recognizer that forwards to the device's own. Class names are
+     full because the application id differs from the code namespace. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.hermesagent.hermes_android.assist.HmAssistSessionService"
+    android:recognitionService="com.hermesagent.hermes_android.assist.HmAssistRecognitionService"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false"
+    android:supportsLocalInteraction="false" />

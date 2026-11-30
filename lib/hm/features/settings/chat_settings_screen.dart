@@ -183,7 +183,9 @@ class _StylePreview extends StatelessWidget {
                     ),
                   ),
                   Icon(
-                    selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                    selected
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
                     color: selected ? c.accent : c.text3,
                   ),
                 ],

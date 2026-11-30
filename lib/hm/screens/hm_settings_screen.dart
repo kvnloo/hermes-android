@@ -1,6 +1,7 @@
 // Settings: account banner, then agents/instances, device, appearance and
 // help groups. Sub-pages not yet rebuilt in the Hermes style open the
 // existing NextGen pages (same data, older look).
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,6 +10,7 @@ import '../../nextgen/nextgen_preferences.dart';
 import '../../nextgen/ui/nextgen_scope.dart';
 import '../../nextgen/ui/settings_page.dart';
 import '../avatar/hm_avatar.dart';
+import '../features/settings/assistant_screen.dart';
 import '../features/settings/cache_screen.dart';
 import '../features/settings/chat_settings_screen.dart';
 import '../features/settings/security_screen.dart';
@@ -73,6 +75,12 @@ class HmSettingsScreen extends StatelessWidget {
                 value: settings.cachingOn ? 'On' : 'Off',
                 onTap: () => push(const HmCachingScreen()),
               ),
+              if (defaultTargetPlatform == TargetPlatform.android)
+                HmRow(
+                  icon: Icons.assistant_outlined,
+                  label: 'System Assistant',
+                  onTap: () => push(const HmAssistantScreen()),
+                ),
             ],
           ),
           const SizedBox(height: HmMetrics.groupGap),

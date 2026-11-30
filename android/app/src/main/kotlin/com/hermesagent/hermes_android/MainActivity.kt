@@ -12,6 +12,9 @@ import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.hermesagent.hermes_android.assist.AssistFiles
+import com.hermesagent.hermes_android.assist.AssistHandoff
+import com.hermesagent.hermes_android.assist.AssistPlatform
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -28,6 +31,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var shareChannel: MethodChannel? = null
     private var launchChannel: MethodChannel? = null
     private var initialShareIntent: Intent? = null
+    private var initialAssistPayload: Map<String, Any?>? = null
     private var initialLaunchAction: String? = null
     private var initialBotDirectory: Intent? = null
     private var attachmentPdfPreview: AttachmentPdfPreview? = null
@@ -42,6 +46,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         initialShareIntent = intent.takeIf(::isShareIntent)
+        initialAssistPayload = assistPayloadFor(intent)
         initialLaunchAction = launchActionFor(intent)
         initialBotDirectory = intent.takeIf(::isBotDirectoryIntent)
         glassWindow.configureWindow()
@@ -84,12 +89,20 @@ class MainActivity : FlutterFragmentActivity() {
         attachmentFileSaver?.close()
         attachmentFileSaver = AttachmentFileSaver(this, flutterEngine.dartExecutor.binaryMessenger)
         BackgroundWorkPlatform.install(this, flutterEngine.dartExecutor.binaryMessenger)
+        AssistPlatform.install(this, flutterEngine.dartExecutor.binaryMessenger)
         MobilePushPlugin.install(flutterEngine)
         handsFreeVoice = HandsFreeVoicePlugin.install(flutterEngine)
         shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareChannelName).apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getInitialShare" -> {
+                        val assist = initialAssistPayload
+                        initialAssistPayload = null
+                        if (assist != null) {
+                            initialShareIntent = null
+                            result.success(assist)
+                            return@setMethodCallHandler
+                        }
                         val pending = initialShareIntent
                         initialShareIntent = null
                         processShareIntent(pending) { payload -> result.success(payload) }
@@ -217,12 +230,31 @@ class MainActivity : FlutterFragmentActivity() {
             else readBotDirectory(intent) { channel.invokeMethod("launchAction", it) }
             return
         }
+        assistPayloadFor(intent)?.let { payload ->
+            val channel = shareChannel
+            if (channel == null) initialAssistPayload = payload
+            else channel.invokeMethod("sharePayload", payload)
+            return
+        }
         if (!isShareIntent(intent)) return
         processShareIntent(intent) { payload ->
             if (payload != null) shareChannel?.invokeMethod("sharePayload", payload)
         }
     }
 
+
+    /** A question from the system assistant's overlay: open it in a new chat, sent. */
+    private fun assistPayloadFor(intent: Intent?): Map<String, Any?>? {
+        if (intent?.action != AssistHandoff.ACTION_ASK) return null
+        if (!AssistHandoff.consumeToken(intent.getStringExtra(AssistHandoff.EXTRA_TOKEN))) return null
+        return AssistHandoff.payload(
+            intent.getStringExtra(AssistHandoff.EXTRA_TEXT),
+            intent.getStringArrayExtra(AssistHandoff.EXTRA_PATHS),
+            intent.getStringArrayExtra(AssistHandoff.EXTRA_NAMES),
+            intent.getStringArrayExtra(AssistHandoff.EXTRA_TYPES),
+            AssistFiles.dir(this),
+        )
+    }
 
     private fun launchActionFor(intent: Intent?): String? =
         intent?.action?.takeIf(AndroidEntry.actions::contains)

@@ -128,9 +128,7 @@ const hmSecurityChannel = MethodChannel(
 
 Future<bool> hmOpenAndroidSecuritySettings() async {
   try {
-    return await hmSecurityChannel.invokeMethod<bool>(
-          'openSecuritySettings',
-        ) ??
+    return await hmSecurityChannel.invokeMethod<bool>('openSecuritySettings') ??
         false;
   } on MissingPluginException {
     return false;

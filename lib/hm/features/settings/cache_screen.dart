@@ -96,11 +96,8 @@ class _HmCachingScreenState extends State<HmCachingScreen> {
                 description:
                     'Titles, previews and dates, so the list is there before the server answers.',
                 value: _prefs.cacheChatList,
-                onChanged: (v) => _toggle(
-                  HmCacheKind.chatList,
-                  v,
-                  _prefs.setCacheChatList,
-                ),
+                onChanged: (v) =>
+                    _toggle(HmCacheKind.chatList, v, _prefs.setCacheChatList),
               ),
               HmToggleTile(
                 icon: Icons.chat,
@@ -108,11 +105,8 @@ class _HmCachingScreenState extends State<HmCachingScreen> {
                 description:
                     'Whole conversations, so a chat opens instantly and can be read offline.',
                 value: _prefs.cacheMessages,
-                onChanged: (v) => _toggle(
-                  HmCacheKind.messages,
-                  v,
-                  _prefs.setCacheMessages,
-                ),
+                onChanged: (v) =>
+                    _toggle(HmCacheKind.messages, v, _prefs.setCacheMessages),
               ),
               HmToggleTile(
                 icon: Icons.attach_file,
@@ -173,7 +167,8 @@ class _HmCachingScreenState extends State<HmCachingScreen> {
           HmSettingsCard(
             icon: Icons.bar_chart,
             title: 'Usage',
-            footnote: 'Older items are dropped first once the limit is reached.',
+            footnote:
+                'Older items are dropped first once the limit is reached.',
             children: [
               if (_usageFailed)
                 Text(

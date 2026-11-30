@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- System assistant: the one-shot screen share the user starts from the
+         assistant's + menu (Android's consent dialog comes first). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Settings → Security: the app lock's biometric prompt. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Live Mode over GPT-Live (WebRTC): call audio routing to the speaker. -->
@@ -112,6 +115,57 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/hm_actions_widget" />
         </receiver>
+        <!-- System assistant (Settings → Apps → Default apps → Digital
+             assistant app). See assist/HmAssistService.kt. -->
+        <service
+            android:name=".assist.HmAssistService"
+            android:exported="true"
+            android:label="${appLabel}"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/hm_assist_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".assist.HmAssistSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service
+            android:name=".assist.HmAssistRecognitionService"
+            android:exported="true"
+            android:label="${appLabel}">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".assist.AssistOverlayActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/AssistOverlayTheme"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
+        <!-- Launchers and older Android versions open the assistant with
+             ACTION_ASSIST; that path has no screen context. -->
+        <activity-alias
+            android:name=".assist.AssistEntry"
+            android:exported="true"
+            android:targetActivity=".assist.AssistOverlayActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+        <service
+            android:name=".assist.AssistScreenShareService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.update_provider"

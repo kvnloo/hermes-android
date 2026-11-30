@@ -29,7 +29,12 @@ enum HmFailure {
 }
 
 class HmIntegrationsError implements Exception {
-  const HmIntegrationsError(this.failure, this.message, {this.reason, this.status});
+  const HmIntegrationsError(
+    this.failure,
+    this.message, {
+    this.reason,
+    this.status,
+  });
 
   final HmFailure failure;
 
@@ -300,7 +305,9 @@ class HmConnectOperation {
       HmConnectOperation(
         opId: _s(j['op_id']),
         settled: j['settled'] == true,
-        targets: [for (final t in _rows(j['targets'])) HmConnectTarget.fromJson(t)],
+        targets: [
+          for (final t in _rows(j['targets'])) HmConnectTarget.fromJson(t),
+        ],
       );
 }
 
@@ -407,8 +414,7 @@ class HmMcpServer {
   bool get canOAuth => url != null && (auth == null || auth == 'oauth');
 
   /// What it runs or contacts.
-  String get target => url ??
-      [?command, ...args].join(' ');
+  String get target => url ?? [?command, ...args].join(' ');
 
   HmMcpServer withEnabled(bool next) => HmMcpServer(
     name: name,
@@ -428,7 +434,10 @@ class HmMcpServer {
     enabled: j['enabled'] != false,
     url: j['url'] is String ? j['url'] as String : null,
     command: j['command'] is String ? j['command'] as String : null,
-    args: [if (j['args'] is List) for (final a in j['args'] as List) '$a'],
+    args: [
+      if (j['args'] is List)
+        for (final a in j['args'] as List) '$a',
+    ],
     auth: j['auth'] is String ? j['auth'] as String : null,
     tools: j['tools'] is List
         ? [for (final t in j['tools'] as List) '$t']
@@ -492,8 +501,7 @@ class HmMcpCatalogEntry {
   final String? command;
   final List<String> args;
 
-  String get target => url ??
-      [?command, ...args].join(' ');
+  String get target => url ?? [?command, ...args].join(' ');
 
   factory HmMcpCatalogEntry.fromJson(Map<String, dynamic> j) =>
       HmMcpCatalogEntry(
@@ -503,7 +511,10 @@ class HmMcpCatalogEntry {
         installed: j['installed'] == true,
         url: j['url'] is String ? j['url'] as String : null,
         command: j['command'] is String ? j['command'] as String : null,
-        args: [if (j['args'] is List) for (final a in j['args'] as List) '$a'],
+        args: [
+          if (j['args'] is List)
+            for (final a in j['args'] as List) '$a',
+        ],
         requiredEnv: [
           for (final e in _rows(j['required_env']))
             HmMcpEnvField(
@@ -614,17 +625,19 @@ class HmIntegrationsApi {
     ].where((a) => !a.disabled).toList();
   }
 
-  Future<HmConnectOperation> connect(String slug, {bool reconnect = false}) async =>
-      HmConnectOperation.fromJson(
-        await transport.rpc(
-          'connectors.connect',
-          _rpcParams({
-            'owner': _account,
-            'connectors': [slug],
-            'reconnect': reconnect,
-          }),
-        ),
-      );
+  Future<HmConnectOperation> connect(
+    String slug, {
+    bool reconnect = false,
+  }) async => HmConnectOperation.fromJson(
+    await transport.rpc(
+      'connectors.connect',
+      _rpcParams({
+        'owner': _account,
+        'connectors': [slug],
+        'reconnect': reconnect,
+      }),
+    ),
+  );
 
   Future<HmConnectOperation> operationStatus(String opId) async =>
       HmConnectOperation.fromJson(

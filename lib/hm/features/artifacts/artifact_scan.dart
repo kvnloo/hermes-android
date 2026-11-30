@@ -121,7 +121,10 @@ final _producerKey = RegExp(
   r'^(?:artifact(?:s|_(?:file|image|path|url))?|attachment(?:s|_(?:file|image|path|url))?|download(?:s|_(?:file|path|url))?|(?:audio|image|video)(?:_(?:file|path|url))?|file_path|local_path|media(?:_(?:file|path|url))?|path)$',
   caseSensitive: false,
 );
-final _shellOutputKey = RegExp(r'^(?:output|stdout|path)$', caseSensitive: false);
+final _shellOutputKey = RegExp(
+  r'^(?:output|stdout|path)$',
+  caseSensitive: false,
+);
 final _screenshotPath = RegExp(
   r'Screenshot path:\s*([^\r\n<>]+)',
   caseSensitive: false,
@@ -258,7 +261,9 @@ Object? _parseJson(String value) {
 
 String? _untrustedToolPayload(String value) {
   final trimmed = value.trim();
-  final open = RegExp(r'^<untrusted_tool_result\b[^>]*>\s*').firstMatch(trimmed);
+  final open = RegExp(
+    r'^<untrusted_tool_result\b[^>]*>\s*',
+  ).firstMatch(trimmed);
   if (open == null) return null;
   final close = trimmed.lastIndexOf('</untrusted_tool_result>');
   if (close <= open.end) return null;
@@ -304,7 +309,8 @@ void _collectFromMessage(Map<String, dynamic> m, _Push push) {
       .toString()
       .trim()
       .toLowerCase();
-  final producer = _producerTool.hasMatch(name) || name.startsWith('bfl_flux3_');
+  final producer =
+      _producerTool.hasMatch(name) || name.startsWith('bfl_flux3_');
   final terminal = name == 'terminal';
 
   final payloads = <Object?>[];
@@ -339,8 +345,7 @@ void _collectFromMessage(Map<String, dynamic> m, _Push push) {
       final shellOutput =
           terminal && segments.any((s) => _shellOutputKey.hasMatch(s));
       final explicitKey = segments.any(
-        (s) =>
-            _strongKey.hasMatch(s) || (producer && _producerKey.hasMatch(s)),
+        (s) => _strongKey.hasMatch(s) || (producer && _producerKey.hasMatch(s)),
       );
       if (!shellOutput && !explicitKey) return;
       if (shellOutput) {

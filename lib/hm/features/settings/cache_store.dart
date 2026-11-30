@@ -63,11 +63,9 @@ String hmFormatBytes(int bytes) {
 }
 
 class HmCacheStore {
-  HmCacheStore({
-    Future<Directory> Function()? root,
-    HmSettingsPrefs? prefs,
-  }) : _rootFn = root ?? _defaultRoot,
-       prefs = prefs ?? HmSettingsPrefs.instance;
+  HmCacheStore({Future<Directory> Function()? root, HmSettingsPrefs? prefs})
+    : _rootFn = root ?? _defaultRoot,
+      prefs = prefs ?? HmSettingsPrefs.instance;
 
   static final HmCacheStore instance = HmCacheStore();
 
