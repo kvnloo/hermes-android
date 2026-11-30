@@ -164,15 +164,12 @@ class _HmConnectionsPageState extends State<HmConnectionsPage>
     }
     if (!mounted) return;
     setState(() => _busy.remove(slug));
-    hmToast(
-      context,
-      switch (state) {
-        'connected' => 'Account connected.',
-        'expired' =>
-          'Sign-in timed out. Check the account status below, or connect again.',
-        _ => 'The account was not connected. Please try again.',
-      },
-    );
+    hmToast(context, switch (state) {
+      'connected' => 'Account connected.',
+      'expired' =>
+        'Sign-in timed out. Check the account status below, or connect again.',
+      _ => 'The account was not connected. Please try again.',
+    });
     _refresh();
   }
 
@@ -321,7 +318,8 @@ class _HmConnectionsPageState extends State<HmConnectionsPage>
               child: HmCenteredState(
                 icon: Icons.search_off,
                 title: 'No matching services',
-                body: 'Services available to your Nous account will appear here.',
+                body:
+                    'Services available to your Nous account will appear here.',
               ),
             ),
           for (final entry in byCategory.entries) ...[

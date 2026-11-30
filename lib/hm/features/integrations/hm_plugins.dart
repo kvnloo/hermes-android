@@ -22,7 +22,8 @@ const _pluginsForbidden =
     'Hermes denied permission to manage plugins. Check server access settings.';
 
 /// Words for a failed change: the host's own reason when it gave one.
-String _pluginsFailure(HmIntegrationsError e) => e.failure == HmFailure.forbidden
+String _pluginsFailure(HmIntegrationsError e) =>
+    e.failure == HmFailure.forbidden
     ? _pluginsForbidden
     : e.message.isEmpty
     ? 'Hermes did not save the plugin settings.'
@@ -196,7 +197,10 @@ class _HmPluginsPageState extends State<HmPluginsPage> {
                         ? const HmRowSpinner()
                         : Icon(Icons.tune, color: c.text),
                     const SizedBox(width: 14),
-                    Text('Installed', style: HmType.row.copyWith(color: c.text)),
+                    Text(
+                      'Installed',
+                      style: HmType.row.copyWith(color: c.text),
+                    ),
                   ],
                 ),
               ),
@@ -592,10 +596,7 @@ class _HmInstallPluginPageState extends State<HmInstallPluginPage> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-            child: Text(
-              _error!,
-              style: HmType.value.copyWith(color: c.danger),
-            ),
+            child: Text(_error!, style: HmType.value.copyWith(color: c.danger)),
           ),
       ],
     );

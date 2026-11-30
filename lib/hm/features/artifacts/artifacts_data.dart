@@ -135,7 +135,8 @@ class DashboardArtifactsSource implements HmArtifactsSource {
       'archived': 'exclude',
     });
     return [
-      for (final row in (data['sessions'] as List? ?? const []).whereType<Map>())
+      for (final row
+          in (data['sessions'] as List? ?? const []).whereType<Map>())
         if (row['id'] != null)
           HmArtifactSession(
             id: row['id'].toString(),
@@ -151,16 +152,14 @@ class DashboardArtifactsSource implements HmArtifactsSource {
     required int offset,
     required int limit,
   }) async {
-    final data = await _get(
-      'sessions/${Uri.encodeComponent(sessionId)}/messages',
-      {
-        'limit': '$limit',
-        'offset': '$offset',
-        'order': 'oldest',
-        'include_compacted': 'true',
-        'inline_images': 'false',
-      },
-    );
+    final data =
+        await _get('sessions/${Uri.encodeComponent(sessionId)}/messages', {
+          'limit': '$limit',
+          'offset': '$offset',
+          'order': 'oldest',
+          'include_compacted': 'true',
+          'inline_images': 'false',
+        });
     final list = data['messages'];
     final pagination = data['pagination'];
     return HmArtifactMessagePage(
@@ -227,11 +226,8 @@ class HmArtifactsLoaded extends HmArtifactsState {
 
 /// Loads artifacts for one owner, reusing the index for unchanged sessions.
 class HmArtifactsLoader {
-  HmArtifactsLoader(
-    this.source, {
-    HmArtifactIndexStore? store,
-    this.onScanned,
-  }) : store = store ?? const PrefsArtifactIndexStore();
+  HmArtifactsLoader(this.source, {HmArtifactIndexStore? store, this.onScanned})
+    : store = store ?? const PrefsArtifactIndexStore();
 
   final HmArtifactsSource source;
   final HmArtifactIndexStore store;

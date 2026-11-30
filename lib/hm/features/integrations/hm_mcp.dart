@@ -143,7 +143,8 @@ class _HmMcpPageState extends State<HmMcpPage> {
       return const HmCenteredState(
         icon: Icons.power_outlined,
         title: 'No MCP servers',
-        body: 'Install one from the catalog, or add your own with the plus button.',
+        body:
+            'Install one from the catalog, or add your own with the plus button.',
       );
     }
     return RefreshIndicator(
@@ -395,7 +396,9 @@ class _HmMcpServerPageState extends State<HmMcpServerPage> {
         HmGroup(
           children: [
             if (probe == null)
-              _Note('Not probed yet. Test connects, lists what it offers, and disconnects.')
+              _Note(
+                'Not probed yet. Test connects, lists what it offers, and disconnects.',
+              )
             else if (!probe.ok)
               _Note(probe.error ?? 'Connection failed', color: c.danger)
             else if (probe.tools.isEmpty)
@@ -436,7 +439,9 @@ class _HmMcpServerPageState extends State<HmMcpServerPage> {
             children: [
               HmRow(
                 icon: Icons.login,
-                label: _signingIn ? 'Waiting for sign-in…' : 'Sign In With OAuth',
+                label: _signingIn
+                    ? 'Waiting for sign-in…'
+                    : 'Sign In With OAuth',
                 chevron: false,
                 onTap: _signingIn ? null : _signIn,
                 trailing: _signingIn ? const HmRowSpinner() : null,
@@ -600,9 +605,7 @@ class _HmMcpCatalogPageState extends State<HmMcpCatalogPage> {
                             e.target,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: HmType.caption.copyWith(
-                              color: c.textMuted,
-                            ),
+                            style: HmType.caption.copyWith(color: c.textMuted),
                           ),
                       ],
                     ),
@@ -771,7 +774,11 @@ class _HmAddMcpServerPageState extends State<HmAddMcpServerPage> {
         url: _stdio ? null : _url.text.trim(),
         command: _stdio ? _command.text.trim() : null,
         args: _stdio
-            ? _args.text.trim().split(RegExp(r'\s+')).where((a) => a.isNotEmpty).toList()
+            ? _args.text
+                  .trim()
+                  .split(RegExp(r'\s+'))
+                  .where((a) => a.isNotEmpty)
+                  .toList()
             : const [],
       );
       if (!mounted) return;
@@ -781,7 +788,10 @@ class _HmAddMcpServerPageState extends State<HmAddMcpServerPage> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = _mcpFailure(hmAsError(e), 'The MCP server could not be added.');
+        _error = _mcpFailure(
+          hmAsError(e),
+          'The MCP server could not be added.',
+        );
       });
     }
   }

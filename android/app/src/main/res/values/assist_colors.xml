@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="assist_surface">#FFFFFFFF</color>
+    <color name="assist_field">#FFEFEFF2</color>
+    <color name="assist_text">#FF16161A</color>
+    <color name="assist_muted">#FF6B6B75</color>
+    <color name="assist_accent">#FF16161A</color>
+</resources>

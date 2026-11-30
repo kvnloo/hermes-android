@@ -138,7 +138,11 @@ class _NgChatViewState extends State<NgChatView> {
       _input.text = shared.text ?? '';
       if (shared.files.isNotEmpty) {
         _preparing = true;
-        unawaited(_prepareSharedDraft(shared.files));
+        unawaited(_prepareSharedDraft(shared.files, send: shared.autoSend));
+      } else if (shared.autoSend) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_send());
+        });
       }
     }
     _input.addListener(() => setState(() {}));
@@ -218,8 +222,14 @@ class _NgChatViewState extends State<NgChatView> {
     super.dispose();
   }
 
-  Future<void> _prepareSharedDraft(List<AndroidSharedFile> files) async {
+  /// [send] sends the draft once its files are ready (the system
+  /// assistant's question); if they fail it stays as a draft instead.
+  Future<void> _prepareSharedDraft(
+    List<AndroidSharedFile> files, {
+    bool send = false,
+  }) async {
     final service = chat.attachmentService;
+    var ready = false;
     try {
       final drafts = await prepareAndroidSharedFiles(files, service: service);
       if (!mounted) {
@@ -227,11 +237,13 @@ class _NgChatViewState extends State<NgChatView> {
         return;
       }
       setState(() => _drafts.addAll(drafts));
+      ready = true;
     } catch (_) {
       if (mounted) ngToast(context, ngL.couldn_t_prepare_the_shared_files);
     } finally {
       if (mounted) setState(() => _preparing = false);
     }
+    if (send && ready && mounted) await _send();
   }
 
   int get _slotsLeft => maxRemoteAttachmentDrafts - _drafts.length;

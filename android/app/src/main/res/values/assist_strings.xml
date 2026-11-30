@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assist_service_label">%1$s assistant</string>
+    <string name="assist_hint">Ask about this screen</string>
+    <string name="assist_title">Ask %1$s</string>
+    <string name="assist_close">Close</string>
+    <string name="assist_add">Add</string>
+    <string name="assist_send">Send</string>
+    <string name="assist_mic">Dictate</string>
+    <string name="assist_mic_stop">Stop dictating</string>
+    <string name="assist_listening">Listening…</string>
+    <string name="assist_share_screen">Share screen</string>
+    <string name="assist_pick_file">Photo or file</string>
+    <string name="assist_screen_attached">Screen attached</string>
+    <string name="assist_screen_text_attached">Screen text attached</string>
+    <string name="assist_screen_shared">Shared screen attached</string>
+    <string name="assist_file_attached">%1$s attached</string>
+    <string name="assist_remove">Remove</string>
+    <string name="assist_screen_denied">Screen not shared.</string>
+    <string name="assist_screen_failed">Couldn’t take the screen. Try again.</string>
+    <string name="assist_screen_stopped">Screen sharing stopped.</string>
+    <string name="assist_screen_unavailable">Screen sharing isn’t available on this device.</string>
+    <string name="assist_mic_denied">Microphone access is off. Type your question instead.</string>
+    <string name="assist_mic_unavailable">Speech recognition isn’t available on this device.</string>
+    <string name="assist_mic_failed">Didn’t catch that. Tap the mic to try again.</string>
+    <string name="assist_file_failed">Couldn’t read that file.</string>
+    <string name="assist_screen_channel">Screen sharing</string>
+    <string name="assist_screen_channel_description">Shown for the moment the assistant takes the screen you chose to share</string>
+    <string name="assist_screen_notification_title">Sharing your screen</string>
+    <string name="assist_screen_notification_text">Taking one picture for your question</string>
+    <string name="assist_screen_stop">Stop</string>
+</resources>

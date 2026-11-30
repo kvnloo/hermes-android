@@ -31,7 +31,15 @@ class AndroidSharePayload {
   final String? text;
   final List<AndroidSharedFile> files;
 
-  const AndroidSharePayload({this.text, this.files = const []});
+  /// Sent as soon as the chat opens (a question from the system assistant),
+  /// instead of waiting in the composer as a draft.
+  final bool autoSend;
+
+  const AndroidSharePayload({
+    this.text,
+    this.files = const [],
+    this.autoSend = false,
+  });
 
   bool get isEmpty => (text == null || text!.isEmpty) && files.isEmpty;
 
@@ -61,9 +69,12 @@ class AndroidSharePayload {
               )
               .toList(growable: false)
         : const <AndroidSharedFile>[];
+    final text = textValue == null || textValue.isEmpty ? null : textValue;
     return AndroidSharePayload(
-      text: textValue == null || textValue.isEmpty ? null : textValue,
+      text: text,
       files: files,
+      // Only a question with words is sent on its own.
+      autoSend: raw['send'] == true && text != null,
     );
   }
 }

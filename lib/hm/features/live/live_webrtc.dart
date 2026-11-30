@@ -171,7 +171,10 @@ abstract interface class LivePeer {
 const liveAppendCharLimit = 1400;
 
 /// Splits a reply into append-sized chunks on sentence boundaries.
-List<String> chunkForCommentary(String text, {int limit = liveAppendCharLimit}) {
+List<String> chunkForCommentary(
+  String text, {
+  int limit = liveAppendCharLimit,
+}) {
   final clean = text.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (clean.isEmpty) return const [];
   if (clean.length <= limit) return [clean];
@@ -454,7 +457,9 @@ class FlutterWebRtcPeer implements LivePeer {
       }
       rethrow;
     }
-    final pc = _pc = await createPeerConnection({'sdpSemantics': 'unified-plan'});
+    final pc = _pc = await createPeerConnection({
+      'sdpSemantics': 'unified-plan',
+    });
     pc.onConnectionState = (state) {
       if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
           state == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {

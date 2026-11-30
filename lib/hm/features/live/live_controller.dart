@@ -336,7 +336,11 @@ class LiveController extends ChangeNotifier {
       final text = delta.trimLeft();
       if (text.isEmpty) return;
       _callLines.add(
-        LiveLine(key: 'live-${_callLines.length}', fromUser: fromUser, text: text),
+        LiveLine(
+          key: 'live-${_callLines.length}',
+          fromUser: fromUser,
+          text: text,
+        ),
       );
     }
   }

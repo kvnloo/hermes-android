@@ -51,8 +51,10 @@ VoidCallback hmAttachChatListCache(
 
 /// The kept bots and chats for [host], ready to seed [HmBotsModel] before
 /// its first refresh lands. Empty when nothing is kept.
-Future<({List<HmBot> bots, Map<String, List<Session>> sessions})>
-hmCachedBots(String host, {HmCacheStore? store}) async {
+Future<({List<HmBot> bots, Map<String, List<Session>> sessions})> hmCachedBots(
+  String host, {
+  HmCacheStore? store,
+}) async {
   final rows = await (store ?? HmCacheStore.instance).readChatList(host);
   final names = [for (final r in rows) (r.bot['name'] ?? 'default').toString()]
     ..sort();
