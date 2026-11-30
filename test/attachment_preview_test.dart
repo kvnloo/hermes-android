@@ -343,7 +343,18 @@ void main() {
       await right.up();
       await tester.pumpAndSettle();
 
-      expect(await decodedWidth(), greaterThan(2048));
+      // The detail tier is swapped only once its first frame is available.
+      for (
+        var i = 0;
+        i < 60 && tester.widget<RawImage>(raster).image?.width == 2048;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      expect(await decodedWidth(), 3072);
       expect(tester.widget<RawImage>(raster).image!.width, lessThan(3600));
       expect(files.paths, [path]);
       await tester.tap(find.byKey(const Key('attachment-preview-save')));
