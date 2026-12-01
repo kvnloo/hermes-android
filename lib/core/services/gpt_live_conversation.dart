@@ -33,10 +33,19 @@ class GptLiveStatus {
 
 @immutable
 class GptLiveSession {
-  const GptLiveSession({required this.id, required this.sdp});
+  const GptLiveSession({
+    required this.id,
+    required this.sdp,
+    this.z0liveWsTicket = false,
+  });
   final String? id;
   final String sdp;
+  final bool z0liveWsTicket;
 }
+
+const _wsTicketCapability = 'z0live_ws_ticket';
+const _wsTicketRequest = 'z0live.auth.ticket.request';
+const _wsTicketReply = 'z0live.auth.ticket.reply';
 
 GptLiveStatus? parseGptLiveStatus(Object? body) {
   if (body is! Map || body['ok'] != true) return null;
@@ -64,7 +73,12 @@ GptLiveSession? parseGptLiveSession(Object? body) {
   if (sdp.trim().isEmpty) return null;
   final session = body['session'];
   final id = session is Map ? session['id']?.toString() : null;
-  return GptLiveSession(sdp: sdp, id: id);
+  final capability = body[_wsTicketCapability];
+  return GptLiveSession(
+    sdp: sdp,
+    id: id,
+    z0liveWsTicket: capability is int && capability == 1,
+  );
 }
 
 @immutable
@@ -275,10 +289,33 @@ class GptLiveGatewayTransport implements GptLiveTransport {
       'audio/voice-live/session',
       queryParameters: _query,
       timeout: sessionTimeout,
-      body: <String, dynamic>{'sdp': sdp}
-        ..addAll(history == null ? <String, dynamic>{} : {'history': history}),
+      body: <String, dynamic>{
+        'sdp': sdp,
+        _wsTicketCapability: 1,
+        'history': ?history,
+      },
     );
     return response.statusCode == 200 ? jsonDecode(response.body) : null;
+  }
+
+  Future<String> _mintWsTicket(bool Function() maySend) async {
+    // Use the exact same dashboard origin and its refresh-aware auth flow.
+    // None of the peer's message fields influence this request.
+    try {
+      final response = await _dashboard.apiRequest(
+        'POST',
+        'auth/ws-ticket',
+        maySend: maySend,
+      );
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        final ticket = body is Map ? body['ticket'] : null;
+        if (ticket is String && ticket.trim().isNotEmpty) return ticket;
+      }
+    } catch (_) {
+      // This control exchange must not log or surface credentials or errors.
+    }
+    return '';
   }
 
   @override
@@ -516,8 +553,34 @@ class GptLiveConversation extends ChangeNotifier
       events = await peer.createDataChannel('oai-events', RTCDataChannelInit());
       if (cancelled()) return abandon();
       _events = events;
+      final boundEvents = events;
+      final boundPeer = peer;
+      final gateway = transport;
+      var ticketArmed = false;
+      final ticketRequestIds = <String>{};
+      bool maySendTicket() =>
+          ticketArmed &&
+          !cancelled() &&
+          _active &&
+          !_eventsDead &&
+          identical(_events, boundEvents) &&
+          identical(_peer, boundPeer);
       events.onMessage = (message) {
-        if (identical(_events, events)) handleEvent(message.text);
+        if (cancelled() ||
+            !identical(_events, boundEvents) ||
+            message.isBinary) {
+          return;
+        }
+        _handleEvent(
+          message.text,
+          onTicketRequest: (id) {
+            if (gateway is GptLiveGatewayTransport &&
+                maySendTicket() &&
+                ticketRequestIds.add(id)) {
+              unawaited(_replyWithWsTicket(gateway, id, maySendTicket));
+            }
+          },
+        );
       };
       // Our own close nulls [_events] first, so only a channel that closed
       // under the session lands here (Desktop: `if (!finalized) finish`).
@@ -556,6 +619,7 @@ class GptLiveConversation extends ChangeNotifier
         RTCSessionDescription(result.sdp, 'answer'),
       );
       if (cancelled()) return abandon();
+      ticketArmed = result.z0liveWsTicket;
       _active = true;
       _armSpeakingProbe(peer);
       _safeNotify();
@@ -644,7 +708,9 @@ class GptLiveConversation extends ChangeNotifier
 
   /// Visible for tests: maps a vendor data-channel event to app callbacks.
   @visibleForTesting
-  void handleEvent(String raw) {
+  void handleEvent(String raw) => _handleEvent(raw);
+
+  void _handleEvent(String raw, {void Function(String id)? onTicketRequest}) {
     Map<String, dynamic> event;
     try {
       event = Map<String, dynamic>.from(jsonDecode(raw) as Map);
@@ -656,6 +722,9 @@ class GptLiveConversation extends ChangeNotifier
     // delegation or transcript must not start a turn or change the state.
     if (_closeTimer != null && event['type'] != 'session.closed') return;
     switch (event['type']) {
+      case _wsTicketRequest:
+        final id = event['id'];
+        if (id is String && id.trim().isNotEmpty) onTicketRequest?.call(id);
       case 'session.started':
         final session = event['session'];
         if (session is Map) {
@@ -709,6 +778,16 @@ class GptLiveConversation extends ChangeNotifier
           ),
         );
     }
+  }
+
+  Future<void> _replyWithWsTicket(
+    GptLiveGatewayTransport gateway,
+    String id,
+    bool Function() maySend,
+  ) async {
+    final ticket = await gateway._mintWsTicket(maySend);
+    if (!maySend()) return;
+    _send({'type': _wsTicketReply, 'id': id, 'ticket': ticket});
   }
 
   String _nextEventId(String kind) => '$kind-${++_eventId}';
