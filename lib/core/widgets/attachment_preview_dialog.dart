@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
@@ -276,12 +277,7 @@ class AttachmentPreviewDialog extends StatelessWidget {
     }
     final extension = controller.ref.extension;
     if (attachmentIsImage(extension)) {
-      return InteractiveViewer(
-        key: const Key('attachment-image-preview'),
-        minScale: 0.5,
-        maxScale: 8,
-        child: Center(child: attachmentImage(context, bytes)),
-      );
+      return _AttachmentImageViewer(key: ObjectKey(bytes), bytes: bytes);
     }
     if (attachmentIsVideo(extension)) {
       return AttachmentVideoPreview(
@@ -339,23 +335,120 @@ class AttachmentPreviewDialog extends StatelessWidget {
   }
 }
 
+/// Like a tiled viewer's overview and detail tiers, load detail only once the
+/// user zooms in. This is a bounded local raster, not a network tile pyramid.
+class _AttachmentImageViewer extends StatefulWidget {
+  const _AttachmentImageViewer({super.key, required this.bytes});
+  final Uint8List bytes;
+
+  @override
+  State<_AttachmentImageViewer> createState() => _AttachmentImageViewerState();
+}
+
+class _AttachmentImageViewerState extends State<_AttachmentImageViewer> {
+  final _transform = TransformationController();
+  bool _detail = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final bytes = widget.bytes;
+    // Restrict the extra decode to JPEG; don't replay animation at a new
+    // resolution or alter the handling of other raster formats.
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xff &&
+        bytes[1] == 0xd8 &&
+        bytes[2] == 0xff) {
+      _transform.addListener(_requestDetail);
+    }
+  }
+
+  void _requestDetail() {
+    if (_transform.value.getMaxScaleOnAxis() < 2) return;
+    // Keep the detail tier until close. Pinching around the threshold should
+    // not cause repeated decodes or replace the pan/zoom transform.
+    _transform.removeListener(_requestDetail);
+    unawaited(_loadDetail());
+  }
+
+  Future<void> _loadDetail() async {
+    // Inspect dimensions without decoding, so an image already shown at full
+    // size never acquires a second raster and cache entry.
+    try {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(widget.bytes);
+      try {
+        final descriptor = await ui.ImageDescriptor.encoded(buffer);
+        try {
+          if (descriptor.width <= 2048 && descriptor.height <= 2048) return;
+        } finally {
+          descriptor.dispose();
+        }
+      } finally {
+        buffer.dispose();
+      }
+    } on Exception {
+      return; // Leave the overview and its existing error handling in place.
+    }
+    if (!mounted) return;
+    var failed = false;
+    await precacheImage(
+      _attachmentImageProvider(widget.bytes, 3072),
+      context,
+      onError: (_, _) => failed = true,
+    );
+    if (mounted && !failed) setState(() => _detail = true);
+  }
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => InteractiveViewer(
+    key: const Key('attachment-image-preview'),
+    transformationController: _transform,
+    minScale: 0.5,
+    maxScale: 8,
+    child: Center(
+      child: _boundedAttachmentImage(
+        context,
+        widget.bytes,
+        _detail ? 3072 : 2048,
+        gaplessPlayback: true,
+      ),
+    ),
+  );
+}
+
 Widget attachmentImage(
   BuildContext context,
   Uint8List bytes, {
   bool thumbnail = false,
+}) => _boundedAttachmentImage(context, bytes, thumbnail ? 1080 : 2048);
+
+Widget _boundedAttachmentImage(
+  BuildContext context,
+  Uint8List bytes,
+  int limit, {
+  bool gaplessPlayback = false,
 }) => Image(
-  // Both dimensions are bounded, including pathological aspect ratios. Fit
-  // preserves aspect ratio without allocating a full-resolution RGBA image.
-  image: ResizeImage(
-    MemoryImage(bytes),
-    width: thumbnail ? 1080 : 2048,
-    height: thumbnail ? 1080 : 2048,
-    policy: ResizeImagePolicy.fit,
-  ),
+  gaplessPlayback: gaplessPlayback,
+  image: _attachmentImageProvider(bytes, limit),
   fit: BoxFit.contain,
   errorBuilder: (context, error, stackTrace) =>
       _AttachmentInfo(message: context.l10n.attachment_image_failed),
 );
+
+// Fit preserves aspect ratio and bounds both dimensions.
+ImageProvider _attachmentImageProvider(Uint8List bytes, int limit) =>
+    ResizeImage(
+      MemoryImage(bytes),
+      width: limit,
+      height: limit,
+      policy: ResizeImagePolicy.fit,
+    );
 
 class _AttachmentInfo extends StatelessWidget {
   const _AttachmentInfo({required this.message});

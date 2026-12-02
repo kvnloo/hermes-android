@@ -286,6 +286,83 @@ void main() {
     },
   );
 
+  testWidgets(
+    'large JPEG gains decoded detail when pinched in the attachment lightbox',
+    (tester) async {
+      const path = '/gateway/large.jpg';
+      final files = _Files(
+        image.encodeJpg(image.Image(width: 3600, height: 128)),
+      );
+      await tester.pumpWidget(_host(() => files, path: path));
+      await tester.tap(find.text('large.jpg'));
+      await tester.pumpAndSettle();
+
+      final lightbox = find.byKey(const Key('attachment-image-preview'));
+      final raster = find.descendant(
+        of: lightbox,
+        matching: find.byType(RawImage),
+      );
+      Future<int?> decodedWidth() async {
+        // Resolve the actual image displayed by the lightbox rather than relying
+        // on private state or the requested ResizeImage dimensions.
+        final picture = tester.widget<Image>(
+          find.descendant(of: lightbox, matching: find.byType(Image)),
+        );
+        await tester.runAsync(() async {
+          final stream = picture.image.resolve(ImageConfiguration.empty);
+          final done = Completer<void>();
+          final listener = ImageStreamListener(
+            (info, _) {
+              info.dispose();
+              if (!done.isCompleted) done.complete();
+            },
+            onError: (error, stack) {
+              if (!done.isCompleted) done.completeError(error, stack);
+            },
+          );
+          stream.addListener(listener);
+          try {
+            await done.future.timeout(const Duration(seconds: 5));
+          } finally {
+            stream.removeListener(listener);
+          }
+        });
+        await tester.pumpAndSettle();
+        return tester.widget<RawImage>(raster).image?.width;
+      }
+
+      expect(await decodedWidth(), 2048);
+      final center = tester.getCenter(lightbox);
+      final left = await tester.startGesture(center - const Offset(20, 0));
+      final right = await tester.startGesture(center + const Offset(20, 0));
+      await left.moveTo(center - const Offset(60, 0));
+      await right.moveTo(center + const Offset(60, 0));
+      await left.moveTo(center - const Offset(120, 0));
+      await right.moveTo(center + const Offset(120, 0));
+      await left.up();
+      await right.up();
+      await tester.pumpAndSettle();
+
+      // The detail tier is swapped only once its first frame is available.
+      for (
+        var i = 0;
+        i < 60 && tester.widget<RawImage>(raster).image?.width == 2048;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      expect(await decodedWidth(), 3072);
+      expect(tester.widget<RawImage>(raster).image!.width, lessThan(3600));
+      expect(files.paths, [path]);
+      await tester.tap(find.byKey(const Key('attachment-preview-save')));
+      await tester.pumpAndSettle();
+      expect(picker.payloads.single, files.bytes);
+    },
+  );
+
   testWidgets('image decode failure is visible and Save remains available', (
     tester,
   ) async {
