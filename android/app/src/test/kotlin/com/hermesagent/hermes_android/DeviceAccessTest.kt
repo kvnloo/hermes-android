@@ -183,7 +183,8 @@ class DeviceAccessTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+// sdk 33: CI cannot fetch Robolectric's android-all 34 jar (GlassWindowRelaunchTest fails the same way).
+@Config(sdk = [33])
 class DeviceAlarmAccessTest {
     @Test fun revokedExactAlarmAccessIsPermissionDenied() = runBlocking {
         val app = RuntimeEnvironment.getApplication()
