@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hermes_android/core/services/connection_manager.dart';
+import 'package:hermes_android/core/services/device_bridge_service.dart';
 import 'package:hermes_android/hm/features/settings/device_access_screen.dart';
 import 'package:hermes_android/hm/features/settings/settings_prefs.dart';
 import 'package:hermes_android/hm/hm_bots.dart';
@@ -63,6 +64,13 @@ class _FakeBackend extends HmDeviceAccessBackend {
     requests.add(source);
     return requestOk;
   }
+}
+
+class _FakeBridge extends DeviceBridgeService {
+  int refreshes = 0;
+
+  @override
+  Future<void> refresh() async => refreshes++;
 }
 
 GlideTheme _glide() =>
@@ -213,8 +221,10 @@ void main() {
       expect(find.text('Device access'), findsOneWidget);
       expect(
         find.text(
-          'Sources are off by default. '
-          'This build does not send device data to a host.',
+          'Sources are off by default. A source you turn on and allow is '
+          'shared with the connected Hermes host while Hermes is open, so '
+          'its agent can read it or set alarms. Nothing is sent while a '
+          'source is off.',
         ),
         findsOneWidget,
       );
@@ -230,6 +240,31 @@ void main() {
         'Exact alarms · Off',
       ]);
       expect(find.textContaining('Grant or manage'), findsNothing);
+      expect(find.text('Not connected to a Hermes host.'), findsOneWidget);
+    });
+
+    testWidgets('shows the host link state and refreshes it on a toggle', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge();
+      final fake = _FakeBackend();
+      phoneSize(tester);
+      await tester.pumpWidget(
+        hmTestApp(HmDeviceAccessScreen(backend: fake, bridge: bridge)),
+      );
+      await tester.pumpAndSettle();
+      final before = bridge.refreshes;
+      bridge.state.value = const DeviceBridgeState(
+        'Sharing calendar with Home while Hermes is open.',
+        sharing: true,
+      );
+      await tester.tap(find.byType(Switch).at(1));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Sharing calendar with Home while Hermes is open.'),
+        findsOneWidget,
+      );
+      expect(bridge.refreshes, greaterThan(before));
     });
 
     testWidgets('turning a source on shows its grant action under it', (

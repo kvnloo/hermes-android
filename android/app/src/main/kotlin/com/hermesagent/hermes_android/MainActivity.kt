@@ -110,7 +110,7 @@ class MainActivity : FlutterFragmentActivity() {
                 deviceAccessPermissionDone?.invoke()
                 deviceAccessPermissionDone = done
                 devicePermission.launch(permission)
-            })
+            }, DeviceBridge(applicationContext))
         BackgroundWorkPlatform.install(this, flutterEngine.dartExecutor.binaryMessenger)
         MobilePushPlugin.install(flutterEngine)
         handsFreeVoice = HandsFreeVoicePlugin.install(flutterEngine)

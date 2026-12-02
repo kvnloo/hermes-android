@@ -3,11 +3,7 @@ package com.hermesagent.hermes_android
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,8 +18,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.OutcomeReceiver
-import android.provider.CalendarContract.Instances
-import android.provider.ContactsContract
+import android.provider.CalendarContract
 import android.provider.Settings
 import android.widget.TextView
 import androidx.annotation.RequiresApi
@@ -33,17 +28,19 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.time.Instant
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-internal enum class DeviceSource(val label: String, val permission: String? = null) {
-    HEALTH("Health Connect steps", "android.permission.health.READ_STEPS"),
-    CALENDAR("Calendar", Manifest.permission.READ_CALENDAR),
-    CONTACTS("Contacts", Manifest.permission.READ_CONTACTS),
-    LOCATION("Approximate location", Manifest.permission.ACCESS_COARSE_LOCATION),
-    ALARM("Exact alarms"),
+/**
+ * The five on-device sources. Each maps to one grant of the host's
+ * hermes-mobile-device-access protocol (see docs/device-tools.md).
+ */
+internal enum class DeviceSource(val label: String, val grant: String, val permission: String? = null) {
+    HEALTH("Health Connect steps", "health.read", "android.permission.health.READ_STEPS"),
+    CALENDAR("Calendar", "calendar.read", Manifest.permission.READ_CALENDAR),
+    CONTACTS("Contacts", "contacts.read", Manifest.permission.READ_CONTACTS),
+    LOCATION("Approximate location", "location.read", Manifest.permission.ACCESS_COARSE_LOCATION),
+    ALARM("Exact alarms", "alarms.manage"),
 }
 
 internal class DeviceAccess(private val context: Context) {
@@ -51,9 +48,8 @@ internal class DeviceAccess(private val context: Context) {
     fun enabled(source: DeviceSource) = prefs.getBoolean(source.name, false)
     fun setEnabled(source: DeviceSource, value: Boolean) {
         prefs.edit().putBoolean(source.name, value).apply()
-        if (source == DeviceSource.ALARM && !value) {
-            context.getSystemService(AlarmManager::class.java)?.cancel(alarmIntent(context))
-        }
+        // Turning alarms off removes every alarm and timer the host set.
+        if (source == DeviceSource.ALARM && !value) DeviceAlarms(context).cancelAll()
     }
 
     fun available(source: DeviceSource): Boolean = when (source) {
@@ -63,7 +59,7 @@ internal class DeviceAccess(private val context: Context) {
         else -> true
     }
 
-    suspend fun granted(source: DeviceSource): Boolean = when (source) {
+    fun granted(source: DeviceSource): Boolean = when (source) {
         DeviceSource.ALARM -> {
             val alarms = context.getSystemService(AlarmManager::class.java)
             val notifications = context.getSystemService(NotificationManager::class.java)
@@ -73,112 +69,67 @@ internal class DeviceAccess(private val context: Context) {
         else -> context.checkSelfPermission(requireNotNull(source.permission)) == PackageManager.PERMISSION_GRANTED
     }
 
-    // Local dispatch only. A future gateway adapter must get per-call approval
-    // in the unlocked foreground chat before calling this code.
-    suspend fun execute(tool: String, args: Map<String, Any?>): Map<String, Any?> = withContext(Dispatchers.IO) {
-        val source = when (tool) {
-            "device.health.steps" -> DeviceSource.HEALTH
-            "device.calendar.events" -> DeviceSource.CALENDAR
-            "device.contacts.find" -> DeviceSource.CONTACTS
-            "device.location.approximate" -> DeviceSource.LOCATION
-            "device.alarm.set" -> DeviceSource.ALARM
-            else -> return@withContext error("invalid_arguments")
-        }
-        if (!enabled(source)) return@withContext error("disabled")
+    /** On, supported and allowed by Android right now: the only state that is shared with a host. */
+    fun usable(source: DeviceSource): Boolean =
+        enabled(source) && runCatching { available(source) && granted(source) }.getOrDefault(false)
+
+    /**
+     * What this phone offers the host: grants plus the scope the host checks
+     * requests against. Only usable sources appear, so a source that is off,
+     * unsupported, denied or revoked is withdrawn on the next registration.
+     */
+    fun capabilities(): Map<String, Any?> {
+        val usable = DeviceSource.entries.filter(::usable)
+        val calendars = if (DeviceSource.CALENDAR in usable) visibleCalendars() else emptyList()
+        val grants = usable.map { it.grant }.filter { it != "calendar.read" || calendars.isNotEmpty() }
+        return mapOf(
+            "grants" to grants,
+            "scope" to mapOf(
+                "calendar_ids" to calendars.map { it["id"] },
+                "calendars" to calendars,
+                "health_metrics" to if (DeviceSource.HEALTH in usable) DeviceBridge.HEALTH_METRICS else emptyList(),
+                "health_write_metrics" to emptyList<String>(),
+                "contact_fields" to if (DeviceSource.CONTACTS in usable) DeviceBridge.CONTACT_FIELDS else emptyList(),
+            ),
+            "features" to emptyList<String>(),
+            "device_name" to "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(128),
+        )
+    }
+
+    /** Synced calendars the user shows in their calendar app; read-only from the host's view. */
+    fun visibleCalendars(): List<Map<String, Any?>> {
+        val out = mutableListOf<Map<String, Any?>>()
         try {
-            if (!available(source)) return@withContext error("unavailable")
-            if (!granted(source)) return@withContext error("permission_denied")
-            val now = System.currentTimeMillis()
-            val data: Map<String, Any?> = when (source) {
-                DeviceSource.HEALTH -> {
-                    require(args.isEmpty())
-                    if (Build.VERSION.SDK_INT < 34) return@withContext error("unavailable")
-                    mapOf("steps" to PlatformHealth.steps(context, Instant.ofEpochMilli(now)))
-                }
-                DeviceSource.CALENDAR -> {
-                    val start = epoch(args["startMs"])
-                    val end = epoch(args["endMs"])
-                    require(args.keys == setOf("startMs", "endMs") &&
-                        start in (now - WEEK)..(now + 4 * WEEK) && end > start && end - start <= WEEK)
-                    val uri = Instances.CONTENT_URI.buildUpon()
-                        .appendPath(start.toString()).appendPath(end.toString()).build()
-                    val events = mutableListOf<Map<String, Any?>>()
-                    context.contentResolver.query(uri, arrayOf(Instances.TITLE, Instances.BEGIN, Instances.END),
-                        null, null, "${Instances.BEGIN} ASC")?.use { cursor ->
-                        while (events.size < 25 && cursor.moveToNext()) {
-                            events += mapOf("title" to cursor.getString(0)?.take(200),
-                                "startMs" to cursor.getLong(1), "endMs" to cursor.getLong(2))
-                        }
-                    } ?: return@withContext error("unavailable")
-                    mapOf("events" to events)
-                }
-                DeviceSource.CONTACTS -> {
-                    val name = args["name"] as? String ?: throw IllegalArgumentException()
-                    require(args.keys == setOf("name") && name.trim().length in 2..80)
-                    val uri = ContactsContract.Contacts.CONTENT_FILTER_URI.buildUpon().appendPath(name.trim()).build()
-                    val names = mutableListOf<String>()
-                    context.contentResolver.query(uri, arrayOf(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
-                        null, null, null)?.use { cursor ->
-                        while (names.size < 10 && cursor.moveToNext()) {
-                            cursor.getString(0)?.take(120)?.let(names::add)
-                        }
-                    } ?: return@withContext error("unavailable")
-                    mapOf("names" to names)
-                }
-                DeviceSource.LOCATION -> {
-                    require(args.isEmpty())
-                    val manager = context.getSystemService(LocationManager::class.java)
-                    val fix = manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-                        ?.takeIf { now - it.time in 0..300_000 }
-                        ?: return@withContext error("unavailable")
-                    mapOf("latitude" to roundedCoordinate(fix.latitude),
-                        "longitude" to roundedCoordinate(fix.longitude), "timeMs" to fix.time)
-                }
-                DeviceSource.ALARM -> {
-                    val at = epoch(args["atMs"])
-                    require(args.keys == setOf("atMs") && at in (now + 10_000)..(now + WEEK))
-                    context.getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP, at, alarmIntent(context))
-                    mapOf("atMs" to at)
+            context.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME),
+                "${CalendarContract.Calendars.VISIBLE}=1", null, CalendarContract.Calendars._ID,
+            )?.use { cursor ->
+                while (out.size < 128 && cursor.moveToNext()) {
+                    out += mapOf("id" to cursor.getLong(0).toString(),
+                        "title" to (cursor.getString(1) ?: "Calendar").take(300), "writable" to false)
                 }
             }
-            mapOf("ok" to true, "data" to data)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
         } catch (_: SecurityException) {
-            error("permission_denied")
-        } catch (_: IllegalArgumentException) {
-            error("invalid_arguments")
-        } catch (_: Exception) {
-            error("unavailable")
+            return emptyList()
         }
+        return out
     }
 
     companion object {
-        private const val WEEK = 604_800_000L
-        internal fun error(code: String) = mapOf("ok" to false, "error" to mapOf("code" to code))
         internal fun roundedCoordinate(value: Double) = Math.round(value * 100) / 100.0
-        private fun epoch(value: Any?): Long = when (value) {
-            is Int -> value.toLong()
-            is Long -> value
-            else -> throw IllegalArgumentException()
-        }
-        private fun alarmIntent(context: Context) = PendingIntent.getBroadcast(
-            context, 0, Intent(context, DeviceAlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
     }
 }
 
 // Keep platform Health Connect types out of paths used on API 24–33.
 @RequiresApi(34)
-private object PlatformHealth {
+internal object PlatformHealth {
     fun available(context: Context) = context.getSystemService(HealthConnectManager::class.java) != null
 
-    suspend fun steps(context: Context, end: Instant): Long? = suspendCancellableCoroutine { continuation ->
+    /** Total steps in [start, end), or null when Health Connect holds no records there. */
+    suspend fun steps(context: Context, start: Instant, end: Instant): Long? = suspendCancellableCoroutine { continuation ->
         val manager = requireNotNull(context.getSystemService(HealthConnectManager::class.java))
-        val period = TimeInstantRangeFilter.Builder()
-            .setStartTime(end.minusSeconds(86400))
-            .setEndTime(end)
-            .build()
+        val period = TimeInstantRangeFilter.Builder().setStartTime(start).setEndTime(end).build()
         val metric = StepsRecord.STEPS_COUNT_TOTAL
         manager.aggregate(AggregateRecordsRequest.Builder<Long>(period).addAggregationType(metric).build(),
             context.mainExecutor, object : OutcomeReceiver<AggregateRecordsResponse<Long>, HealthConnectException> {
@@ -193,22 +144,6 @@ private object PlatformHealth {
                     )
                 }
             })
-    }
-}
-
-class DeviceAlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (!DeviceAccess(context).enabled(DeviceSource.ALARM)) return
-        val manager = context.getSystemService(NotificationManager::class.java)
-        if (!manager.areNotificationsEnabled()) return
-        val channel = "device_alarm"
-        @Suppress("DEPRECATION")
-        val builder = if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(channel, "Device alarm", NotificationManager.IMPORTANCE_HIGH))
-            Notification.Builder(context, channel)
-        } else Notification.Builder(context)
-        manager.notify(8421, builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Hermes device alarm").setAutoCancel(true).build())
     }
 }
 
@@ -227,17 +162,16 @@ internal class DeviceAccessSettings(
     // whose file is named after that activity. Reuse it so returning users keep it.
     private val asked = activity.getSharedPreferences("DeviceAccessActivity", Context.MODE_PRIVATE)
 
-    suspend fun state(source: DeviceSource): String =
+    fun state(source: DeviceSource): String =
         if (!access.enabled(source)) "Off"
         else try {
             if (!access.available(source)) "Unavailable on this device"
             else if (access.granted(source)) "Permission granted"
             else "Permission denied or not yet granted"
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { "Unavailable on this device" }
+        } catch (_: Exception) { "Unavailable on this device" }
 
     /** One entry per source, in [DeviceSource] order. */
-    suspend fun states(): List<Map<String, Any>> = DeviceSource.entries.map { source ->
+    fun states(): List<Map<String, Any>> = DeviceSource.entries.map { source ->
         val state = state(source)
         val enabled = access.enabled(source)
         val available = runCatching { access.available(source) }.getOrDefault(false)
@@ -291,10 +225,15 @@ internal class DeviceAccessSettings(
     }
 }
 
-/** Serves [DeviceAccessSettings] to Flutter: states, setEnabled, requestSource. */
+/**
+ * Serves Device access to Flutter: states, setEnabled, requestSource for the
+ * settings page; capabilities, execute and rollback for the host bridge
+ * (lib/core/services/device_bridge_service.dart).
+ */
 internal class DeviceAccessChannel(
     messenger: io.flutter.plugin.common.BinaryMessenger,
     private val settings: DeviceAccessSettings,
+    private val bridge: DeviceBridge,
 ) {
     private val scope = kotlinx.coroutines.MainScope()
     private val channel = io.flutter.plugin.common.MethodChannel(messenger, DeviceAccessSettings.CHANNEL)
@@ -305,11 +244,8 @@ internal class DeviceAccessChannel(
                 DeviceSource.entries.firstOrNull { it.name == name }
             }
             when (call.method) {
-                "states" -> scope.launch {
-                    try { result.success(settings.states()) }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                "states" -> try { result.success(settings.states()) }
                     catch (e: Exception) { result.error("unavailable", e.message, null) }
-                }
                 "setEnabled" -> {
                     val value = call.argument<Boolean>("enabled")
                     if (source == null || value == null) result.error("bad_args", null, null)
@@ -318,6 +254,27 @@ internal class DeviceAccessChannel(
                 "requestSource" -> {
                     if (source == null) result.error("bad_args", null, null)
                     else settings.request(source) { ok -> result.success(ok) }
+                }
+                "capabilities" -> scope.launch {
+                    try { result.success(bridge.capabilities()) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { result.error("unavailable", e.message, null) }
+                }
+                "execute" -> {
+                    val id = call.argument<String>("id")
+                    val operation = call.argument<String>("operation")
+                    val arguments = call.argument<Map<String, Any?>>("arguments")
+                    if (id == null || operation == null || arguments == null) result.error("bad_args", null, null)
+                    else scope.launch {
+                        try { result.success(bridge.execute(id, operation, arguments)) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { result.success(DeviceBridge.failed("Device access failed on the phone.")) }
+                    }
+                }
+                "rollback" -> {
+                    val id = call.argument<String>("id")
+                    if (id == null) result.error("bad_args", null, null)
+                    else { bridge.rollback(id); result.success(null) }
                 }
                 else -> result.notImplemented()
             }
@@ -334,9 +291,11 @@ class HealthPermissionRationaleActivity : android.app.Activity() {
         setContentView(TextView(this).apply {
             setPadding(32, 32, 32, 32)
             padForSystemBars(this)
-            text = "Hermes requests read-only access to the last 24 hours of step totals. " +
-                "Device access defaults off. This build does not send health data to a host. " +
-                "You can turn it off in Hermes settings or revoke it in Health Connect."
+            text = "Hermes requests read-only access to step totals. " +
+                "Device access defaults off. When you turn on Health Connect steps in Hermes settings, " +
+                "the Hermes host you are connected to can ask for step totals while Hermes is open; " +
+                "nothing is sent while the source is off. " +
+                "You can turn it off in Hermes settings or revoke it in Health Connect at any time."
         })
     }
 }

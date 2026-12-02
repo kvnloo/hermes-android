@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Device access → Exact alarms: alarms the host set are rescheduled after a reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:label="${appLabel}"
         android:name="${applicationName}"
@@ -55,7 +57,16 @@
         <activity android:name=".ScreenCaptureActivity" android:exported="false" />
         <service android:name=".ScreenShareService" android:exported="false"
             android:foregroundServiceType="mediaProjection" />
-        <receiver android:name=".DeviceAlarmReceiver" android:exported="false" />
+        <!-- Not exported: only AlarmManager (this app's PendingIntents) and system broadcasts reach it. -->
+        <receiver android:name=".DeviceAlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".HealthPermissionRationaleActivity" android:exported="false" />
         <activity-alias android:name=".HealthPermissionUsageActivity" android:exported="true"
             android:targetActivity=".HealthPermissionRationaleActivity"

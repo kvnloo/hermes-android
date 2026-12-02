@@ -112,6 +112,7 @@ class _CapturingDashboard extends DashboardClient {
     String endpoint, {
     Object? body,
     Map<String, String>? queryParameters,
+    Map<String, String>? headers,
     Duration timeout = ApiClient.requestTimeout,
     bool retried = false,
   }) async {

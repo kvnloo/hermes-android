@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../core/services/connection_manager.dart';
 import '../core/services/android_launch_intent_service.dart';
 import '../core/services/android_share_intent_service.dart';
+import '../core/services/device_bridge_service.dart';
 import '../core/services/hermes_sign_in.dart';
 import 'data/nextgen_gateway.dart';
 import 'nextgen_preferences.dart';
@@ -97,6 +98,8 @@ class _NextGenHomeState extends State<NextGenHome> {
 
   void _use(SavedConnection? connection, {bool force = false}) {
     final current = _gateway;
+    // Device access follows the connection on screen.
+    DeviceBridgeService.shared.attach(connection);
     if (connection == null) {
       current?.dispose();
       setState(() => _gateway = null);

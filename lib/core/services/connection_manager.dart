@@ -2847,15 +2847,18 @@ class DashboardClient {
     String endpoint, {
     Object? body,
     Map<String, String>? queryParameters,
+    Map<String, String>? headers,
     Duration timeout = ApiClient.requestTimeout,
     bool retried = false,
   }) async {
     final authGeneration = _authGeneration;
-    final headers = await _authHeaders();
+    final auth = await _authHeaders();
     final uri = Uri.parse(
       '$_baseUrl/api/$endpoint',
     ).replace(queryParameters: queryParameters);
-    final request = http.Request(method, uri)..headers.addAll(headers);
+    final request = http.Request(method, uri)
+      ..headers.addAll(auth)
+      ..headers.addAll(headers ?? const {});
     if (body != null) request.body = body is String ? body : jsonEncode(body);
     final res = await http.Response.fromStream(
       await _http.send(request).timeout(timeout),
@@ -2867,6 +2870,7 @@ class DashboardClient {
         endpoint,
         body: body,
         queryParameters: queryParameters,
+        headers: headers,
         timeout: timeout,
         retried: true,
       );

@@ -1,5 +1,6 @@
 // Settings → Device access: the five on-device sources, each off by default,
-// with its permission state and a grant/manage action. The page is Flutter so
+// with its permission state and a grant/manage action, plus the state of the
+// link to the connected host (DeviceBridgeService). The page is Flutter so
 // it follows the app theme and leads with the same back bar as every other
 // settings page; the state, toggles and permission prompts stay native behind
 // [HmDeviceAccessBackend.channel].
@@ -8,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/services/device_bridge_service.dart';
 import '../../../nextgen/theme/nextgen_theme.dart';
 import '../../hm_ui.dart';
 import 'settings_kit.dart';
@@ -66,9 +68,13 @@ class HmDeviceAccessScreen extends StatefulWidget {
   const HmDeviceAccessScreen({
     super.key,
     this.backend = const HmDeviceAccessBackend(),
+    this.bridge,
   });
 
   final HmDeviceAccessBackend backend;
+
+  /// The host link; defaults to [DeviceBridgeService.shared].
+  final DeviceBridgeService? bridge;
 
   @override
   State<HmDeviceAccessScreen> createState() => _HmDeviceAccessScreenState();
@@ -78,6 +84,8 @@ class _HmDeviceAccessScreenState extends State<HmDeviceAccessScreen>
     with WidgetsBindingObserver {
   List<HmDeviceSource>? _sources;
   int _generation = 0;
+
+  DeviceBridgeService get _bridge => widget.bridge ?? DeviceBridgeService.shared;
 
   @override
   void initState() {
@@ -105,6 +113,8 @@ class _HmDeviceAccessScreenState extends State<HmDeviceAccessScreen>
       if (mounted && generation == _generation) {
         setState(() => _sources = sources);
       }
+      // A source or permission may have changed: tell the host now.
+      unawaited(_bridge.refresh());
     } on PlatformException {
       if (mounted && generation == _generation) {
         setState(() => _sources = const []);
@@ -143,9 +153,24 @@ class _HmDeviceAccessScreenState extends State<HmDeviceAccessScreen>
         Padding(
           padding: const EdgeInsets.fromLTRB(32, 0, 32, HmMetrics.groupGap),
           child: Text(
-            'Sources are off by default. '
-            'This build does not send device data to a host.',
+            'Sources are off by default. A source you turn on and allow is '
+            'shared with the connected Hermes host while Hermes is open, so '
+            'its agent can read it or set alarms. Nothing is sent while a '
+            'source is off.',
             style: HmType.value.copyWith(color: c.text3),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 0, 32, HmMetrics.groupGap),
+          child: ValueListenableBuilder<DeviceBridgeState>(
+            valueListenable: _bridge.state,
+            builder: (context, state, _) => Text(
+              state.text,
+              key: const ValueKey('device-bridge-state'),
+              style: HmType.value.copyWith(
+                color: state.sharing ? c.text2 : c.text3,
+              ),
+            ),
           ),
         ),
         if (sources != null && sources.isNotEmpty)
